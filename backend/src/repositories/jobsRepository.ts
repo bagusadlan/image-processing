@@ -1,6 +1,5 @@
-import { desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
 import { db } from "../database/db.js";
-import { pool } from "../database/pool.js";
 import { jobs, type JobRow } from "../database/schema.js";
 import type { JobStatus } from "../types/jobsTypes.js";
 
@@ -49,52 +48,44 @@ export async function listRecentJobs(limit: number): Promise<JobListItem[]> {
 }
 
 export async function reclaimStaleJobs(staleMs: number): Promise<number> {
-  const res = await pool.query(
-    `UPDATE jobs
-     SET status = 'pending', progress = 0, updated_at = NOW()
-     WHERE status = 'processing'
-       AND updated_at < NOW() - ($1::bigint * INTERVAL '1 millisecond')`,
-    [staleMs]
-  );
-  return res.rowCount ?? 0;
+  const staleThreshold = sql`NOW() - (${staleMs}::bigint * INTERVAL '1 millisecond')`;
+  const updated = await db
+    .update(jobs)
+    .set({
+      status: "pending",
+      progress: 0,
+      updated_at: new Date(),
+    })
+    .where(and(eq(jobs.status, "processing"), lt(jobs.updated_at, staleThreshold)))
+    .returning({ id: jobs.id });
+  return updated.length;
 }
 
 export async function claimNextJob(): Promise<JobRow | null> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const sel = await client.query<{ id: string }>(
-      `SELECT id FROM jobs
-       WHERE status = 'pending'
-       ORDER BY created_at ASC
-       LIMIT 1
-       FOR UPDATE SKIP LOCKED`
-    );
-    const row = sel.rows[0];
-    if (!row) {
-      await client.query("COMMIT");
-      return null;
-    }
-    await client.query(
-      `UPDATE jobs
-       SET status = 'processing', progress = 5, updated_at = NOW()
-       WHERE id = $1`,
-      [row.id]
-    );
-    const full = await client.query<JobRow>(
-      `SELECT id, status, error_message, input_path, output_path, original_filename,
-              progress, created_at, updated_at
-       FROM jobs WHERE id = $1`,
-      [row.id]
-    );
-    await client.query("COMMIT");
-    return full.rows[0] ?? null;
-  } catch (e) {
-    await client.query("ROLLBACK");
-    throw e;
-  } finally {
-    client.release();
-  }
+  return db.transaction(async (tx) => {
+    const picked = await tx
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(eq(jobs.status, "pending"))
+      .orderBy(asc(jobs.created_at))
+      .limit(1)
+      .for("update", { skipLocked: true });
+
+    const row = picked[0];
+    if (!row) return null;
+
+    await tx
+      .update(jobs)
+      .set({
+        status: "processing",
+        progress: 5,
+        updated_at: new Date(),
+      })
+      .where(eq(jobs.id, row.id));
+
+    const full = await tx.select().from(jobs).where(eq(jobs.id, row.id)).limit(1);
+    return full[0] ?? null;
+  });
 }
 
 export async function setJobProgress(id: string, progress: number): Promise<void> {
