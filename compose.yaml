@@ -10,7 +10,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
       interval: 3s
       timeout: 5s
       retries: 10
@@ -21,7 +21,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     ports:
-      - "3000:3000"
+      - "3002:3000"
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/postgres
       PORT: "3000"
@@ -37,7 +37,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    command: ["node", "dist/worker.js"]
+    command: [ "node", "dist/worker.js" ]
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/postgres
       UPLOAD_DIR: /data/uploads
@@ -54,9 +54,9 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_API_URL: ""
+        VITE_API_URL: "http://localhost:3002"
     ports:
-      - "8080:80"
+      - "8082:80"
     depends_on:
       - backend
 

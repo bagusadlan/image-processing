@@ -21,7 +21,11 @@ export const OUTPUT_DIR = path.resolve(
   process.cwd(),
   envString("OUTPUT_DIR", "data/output")
 );
-export const MIGRATIONS_DIR = path.resolve(__dirname, "../migrations");
+/** SQL migrations live next to `dist/` as `../migrations` from project root in Docker. */
+export const MIGRATIONS_DIR = path.resolve(
+  process.cwd(),
+  envString("MIGRATIONS_PATH", "migrations")
+);
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const STALE_PROCESSING_MS = Number.parseInt(
   envString("STALE_PROCESSING_MS", "300000"),

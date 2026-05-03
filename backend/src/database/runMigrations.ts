@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Pool } from "pg";
-import { MIGRATIONS_DIR } from "./config.js";
+import { MIGRATIONS_DIR } from "../config/config.js";
 
 export async function runMigrations(pool: Pool): Promise<void> {
   const files = (await fs.readdir(MIGRATIONS_DIR))
